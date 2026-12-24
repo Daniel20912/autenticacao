@@ -17,21 +17,25 @@ public class KeycloakJwtAuthenticationConverter {
 
         Converter<Jwt, Collection<GrantedAuthority>> jwtGrantedAuthoritiesConverter = jwt -> {
             Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
-
-            if (realmAccess == null || realmAccess.get("roles") == null)
+            if (realmAccess == null)
                 return List.of();
 
-            Collection<String> roles = (Collection<String>) realmAccess.get("roles");
+            Object rawRoles = realmAccess.get("roles");
+            if (!(rawRoles instanceof Collection<?> rawCollection))
+                return List.of();
 
-            return roles.stream()
-                    .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+            return rawCollection.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .map(String::trim)
+                    .filter(role -> !role.isBlank())
+                    .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
+                    .<GrantedAuthority>map(SimpleGrantedAuthority::new)
                     .toList();
         };
 
         JwtAuthenticationConverter jwtAuthenticationConverter = new JwtAuthenticationConverter();
-
         jwtAuthenticationConverter.setJwtGrantedAuthoritiesConverter(jwtGrantedAuthoritiesConverter);
-
         return jwtAuthenticationConverter;
     }
 }
