@@ -4,6 +4,8 @@ import com.danieloliveira.autenticacao.dto.TaskDto;
 import com.danieloliveira.autenticacao.service.TaskService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -37,10 +39,10 @@ public class TaskController {
     }
 
     @GetMapping("/tasks")
-    public ResponseEntity<List<TaskDto>> manager(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
+    public ResponseEntity<Page<TaskDto>> manager(@AuthenticationPrincipal Jwt jwt, Authentication authentication, Pageable pageable) {
         String tokenSubject = jwt.getSubject();
         String role = getRole(authentication);
-        List<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role);
+        Page<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role, pageable);
         return ResponseEntity.ok(tasks);
     }
 

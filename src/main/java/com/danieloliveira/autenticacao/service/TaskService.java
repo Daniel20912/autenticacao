@@ -8,9 +8,10 @@ import com.danieloliveira.autenticacao.mapper.TaskMapper;
 import com.danieloliveira.autenticacao.repository.TaskRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Objects;
 
 @Service
@@ -32,17 +33,15 @@ public class TaskService {
         return taskMapper.toDto(taskRepository.save(task));
     }
 
-    public List<TaskDto> getAllTasks(String tokenSubject, String role) {
+    public Page<TaskDto> getAllTasks(String tokenSubject, String role, Pageable pageable) {
         if ("ROLE_ADMIN".equals(role) || "ROLE_MANAGER".equals(role)) {
-            return taskRepository.findAll().stream()
-                    .map(taskMapper::toDto)
-                    .toList();
+            return taskRepository.findAll(pageable)
+                    .map(taskMapper::toDto);
         }
 
         if ("ROLE_USER".equals(role)) {
-            return taskRepository.findByUserId(tokenSubject).stream()
-                    .map(taskMapper::toDto)
-                    .toList();
+            return taskRepository.findByUserId(tokenSubject, pageable)
+                    .map(taskMapper::toDto);
         }
 
         throw new AccessDeniedException("Você não tem permissão para listar tarefas");

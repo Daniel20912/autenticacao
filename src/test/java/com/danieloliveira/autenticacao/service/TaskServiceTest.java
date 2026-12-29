@@ -11,12 +11,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -73,28 +78,33 @@ class TaskServiceTest {
 
     @Test
     void userListsOnlyTheirTasks() {
+        Pageable pageable = PageRequest.of(0, 10);
         Task ownTask = task(1L, USER_ID, "Minha tarefa");
-        when(taskRepository.findByUserId(USER_ID)).thenReturn(List.of(ownTask));
+        when(taskRepository.findByUserId(USER_ID, pageable))
+                .thenReturn(new PageImpl<>(List.of(ownTask), pageable, 1));
 
-        List<TaskDto> result = taskService.getAllTasks(USER_ID, "ROLE_USER");
+        Page<TaskDto> result = taskService.getAllTasks(USER_ID, "ROLE_USER", pageable);
 
-        assertEquals(List.of("Minha tarefa"), result.stream().map(TaskDto::getTitle).toList());
-        verify(taskRepository).findByUserId(USER_ID);
-        verify(taskRepository, never()).findAll();
+        assertEquals(List.of("Minha tarefa"), result.getContent().stream().map(TaskDto::getTitle).toList());
+        assertEquals(1, result.getTotalElements());
+        verify(taskRepository).findByUserId(USER_ID, pageable);
+        verify(taskRepository, never()).findAll(any(Pageable.class));
     }
 
     @Test
     void managerListsAllTasks() {
-        when(taskRepository.findAll()).thenReturn(List.of(
+        Pageable pageable = PageRequest.of(0, 10);
+        when(taskRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(
                 task(1L, USER_ID, "Tarefa 1"),
-                task(2L, OTHER_USER_ID, "Tarefa 2")));
+                task(2L, OTHER_USER_ID, "Tarefa 2")), pageable, 2));
 
-        List<TaskDto> result = taskService.getAllTasks("manager-1", "ROLE_MANAGER");
+        Page<TaskDto> result = taskService.getAllTasks("manager-1", "ROLE_MANAGER", pageable);
 
         assertEquals(List.of("Tarefa 1", "Tarefa 2"),
-                result.stream().map(TaskDto::getTitle).toList());
-        verify(taskRepository).findAll();
-        verify(taskRepository, never()).findByUserId(any());
+                result.getContent().stream().map(TaskDto::getTitle).toList());
+        assertEquals(2, result.getTotalElements());
+        verify(taskRepository).findAll(pageable);
+        verify(taskRepository, never()).findByUserId(anyString(), any(Pageable.class));
     }
 
     @Test
