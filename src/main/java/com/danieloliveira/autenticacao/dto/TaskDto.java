@@ -1,5 +1,6 @@
 package com.danieloliveira.autenticacao.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -9,7 +10,10 @@ import lombok.Setter;
 @NoArgsConstructor
 public class TaskDto {
 
+    @NotBlank(message = "O título da tarefa é obrigatório")
     private String title;
     private String description;
+
+    @NotBlank(message = "O status da tarefa é obrigatório")
     private String status;
 }

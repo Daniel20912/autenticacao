@@ -2,6 +2,8 @@ package com.danieloliveira.autenticacao.service;
 
 import com.danieloliveira.autenticacao.domain.Task;
 import com.danieloliveira.autenticacao.dto.TaskDto;
+import com.danieloliveira.autenticacao.exception.AccessDeniedException;
+import com.danieloliveira.autenticacao.exception.TaskNotFoundException;
 import com.danieloliveira.autenticacao.mapper.TaskMapper;
 import com.danieloliveira.autenticacao.repository.TaskRepository;
 import jakarta.transaction.Transactional;
@@ -9,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -17,7 +20,9 @@ public class TaskService {
     private final TaskRepository taskRepository;
     private final TaskMapper taskMapper;
 
-    public TaskDto createTask(TaskDto taskRequestDto, String tokenSubject) {
+    public TaskDto createTask(TaskDto taskRequestDto, String tokenSubject, String role) {
+        requireAllowedRole(role);
+
         Task task = new Task();
         task.setTitle(taskRequestDto.getTitle());
         task.setDescription(taskRequestDto.getDescription());
@@ -28,79 +33,52 @@ public class TaskService {
     }
 
     public List<TaskDto> getAllTasks(String tokenSubject, String role) {
-        switch (role) {
-            case "ROLE_ADMIN", "ROLE_MANAGER" -> {
-                return taskRepository.findAll().stream()
-                        .map(taskMapper::toDto)
-                        .toList();
-            }
-            case "ROLE_USER" -> {
-                return taskRepository.findByUserId(tokenSubject).stream()
-                        .map(taskMapper::toDto)
-                        .toList();
-            }
-            case null, default -> {
-                throw new RuntimeException("Role not found in token");
-            }
+        if ("ROLE_ADMIN".equals(role) || "ROLE_MANAGER".equals(role)) {
+            return taskRepository.findAll().stream()
+                    .map(taskMapper::toDto)
+                    .toList();
         }
+
+        if ("ROLE_USER".equals(role)) {
+            return taskRepository.findByUserId(tokenSubject).stream()
+                    .map(taskMapper::toDto)
+                    .toList();
+        }
+
+        throw new AccessDeniedException("Você não tem permissão para listar tarefas");
     }
 
     public TaskDto getTaskById(String tokenSubject, String role, Long id) {
-        switch (role) {
-            case "ROLE_ADMIN", "ROLE_MANAGER" -> {
-                Task task = taskRepository.findById(id)
-                        .orElseThrow(() -> new RuntimeException("Task not found"));
-                return taskMapper.toDto(task);
-            }
-            case "ROLE_USER" -> {
-                Task task = taskRepository.findByIdAndUserId(id, tokenSubject)
-                        .orElseThrow(() -> new RuntimeException("Task not found or you don't have permission to access it"));
-                return taskMapper.toDto(task);
-            }
-            case null, default -> {
-                throw new RuntimeException("Role not found in token");
-            }
-        }
+        return taskMapper.toDto(findAccessibleTask(tokenSubject, role, id));
     }
 
     @Transactional
     public TaskDto updateTask(String tokenSubject, String role, Long id, TaskDto taskRequestDto) {
-        switch (role) {
-            case "ROLE_ADMIN", "ROLE_MANAGER" -> {
-                Task task = taskRepository.findById(id)
-                        .orElseThrow(() -> new RuntimeException("Task not found"));
-                return updateEntity(task, taskRequestDto);
-            }
-            case "ROLE_USER" -> {
-                Task task = taskRepository.findByIdAndUserId(id, tokenSubject)
-                        .orElseThrow(() -> new RuntimeException("Task not found or you don't have permission to access it"));
-                return updateEntity(task, taskRequestDto);
-            }
-            case null, default -> {
-                throw new RuntimeException("Role not found in token");
-            }
-        }
+        Task task = findAccessibleTask(tokenSubject, role, id);
+        return updateEntity(task, taskRequestDto);
     }
 
-    public TaskDto deleteTask(String tokenSubject, String role, Long id) {
-        switch (role) {
-            case "ROLE_ADMIN", "ROLE_MANAGER" -> {
-                Task task = taskRepository.findById(id)
-                        .orElseThrow(() -> new RuntimeException("Task not found"));
-                TaskDto taskDto = taskMapper.toDto(task);
-                taskRepository.delete(task);
-                return taskDto;
-            }
-            case "ROLE_USER" -> {
-                Task task = taskRepository.findByIdAndUserId(id, tokenSubject)
-                        .orElseThrow(() -> new RuntimeException("Task not found or you don't have permission to access it"));
-                TaskDto taskDto = taskMapper.toDto(task);
-                taskRepository.deleteByIdAndUserId(id, tokenSubject);
-                return taskDto;
-            }
-            case null, default -> {
-                throw new RuntimeException("Role not found in token");
-            }
+    public void deleteTask(String tokenSubject, String role, Long id) {
+        Task task = findAccessibleTask(tokenSubject, role, id);
+        taskRepository.delete(task);
+    }
+
+    private Task findAccessibleTask(String tokenSubject, String role, Long id) {
+        requireAllowedRole(role);
+
+        Task task = taskRepository.findById(id)
+                .orElseThrow(() -> new TaskNotFoundException("Tarefa não encontrada"));
+
+        if ("ROLE_USER".equals(role) && !Objects.equals(task.getUserId(), tokenSubject)) {
+            throw new AccessDeniedException("Você não tem permissão para acessar esta tarefa");
+        }
+
+        return task;
+    }
+
+    private void requireAllowedRole(String role) {
+        if (!"ROLE_ADMIN".equals(role) && !"ROLE_MANAGER".equals(role) && !"ROLE_USER".equals(role)) {
+            throw new AccessDeniedException("Você não tem permissão para realizar esta operação");
         }
     }
 

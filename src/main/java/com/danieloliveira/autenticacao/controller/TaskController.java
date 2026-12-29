@@ -2,81 +2,80 @@ package com.danieloliveira.autenticacao.controller;
 
 import com.danieloliveira.autenticacao.dto.TaskDto;
 import com.danieloliveira.autenticacao.service.TaskService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @RestController
 @RequiredArgsConstructor
 public class TaskController {
 
+    private static final List<String> ROLE_PRIORITY =
+            List.of("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_USER");
+
     private final TaskService taskService;
 
     @PostMapping("/tasks")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
-    public ResponseEntity<TaskDto> createTask(@RequestBody TaskDto taskRequestDto, @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<TaskDto> createTask(
+            @Valid @RequestBody TaskDto taskRequestDto,
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication) {
         String tokenSubject = jwt.getSubject(); // pega o subject do token JWT
 
-        return ResponseEntity.ok(taskService.createTask(taskRequestDto, tokenSubject));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(taskService.createTask(taskRequestDto, tokenSubject, getRole(authentication)));
     }
 
     @GetMapping("/tasks")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
     public ResponseEntity<List<TaskDto>> manager(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
         String tokenSubject = jwt.getSubject();
-
-        String role = authentication.getAuthorities().stream()
-                .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
-                .collect(Collectors.joining(","));
-
+        String role = getRole(authentication);
         List<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role);
         return ResponseEntity.ok(tasks);
     }
 
     @GetMapping("/tasks/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'MANAGER')")
-    // só vai poder chamar se no token da requisição tiver essas duas roles
     public ResponseEntity<TaskDto> user(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id) {
         String tokenSubject = jwt.getSubject();
-
-        String role = authentication.getAuthorities().stream()
-                .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
-                .collect(Collectors.joining(","));
-
+        String role = getRole(authentication);
         TaskDto taskDto = taskService.getTaskById(tokenSubject, role, id);
         return ResponseEntity.ok(taskDto);
     }
 
     @PutMapping("/tasks/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'MANAGER')")
-    public ResponseEntity<TaskDto> updateTask(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id, @RequestBody TaskDto taskRequestDto) {
+    public ResponseEntity<TaskDto> updateTask(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id, @Valid @RequestBody TaskDto taskRequestDto) {
         String tokenSubject = jwt.getSubject();
-
-        String role = authentication.getAuthorities().stream()
-                .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
-                .collect(Collectors.joining(","));
-
+        String role = getRole(authentication);
         TaskDto taskDto = taskService.updateTask(tokenSubject, role, id, taskRequestDto);
         return ResponseEntity.ok(taskDto);
     }
 
     @DeleteMapping("/tasks/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'MANAGER')")
-    public ResponseEntity<TaskDto> deleteTask(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id) {
+    public ResponseEntity<Void> deleteTask(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id) {
         String tokenSubject = jwt.getSubject();
+        String role = getRole(authentication);
+        taskService.deleteTask(tokenSubject, role, id);
+        return ResponseEntity.noContent().build();
+    }
 
-        String role = authentication.getAuthorities().stream()
-                .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
-                .collect(Collectors.joining(","));
+    private String getRole(Authentication authentication) {
+        Set<String> authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toSet());
 
-        TaskDto taskDto = taskService.deleteTask(tokenSubject, role, id);
-        return ResponseEntity.ok(taskDto);
+        return ROLE_PRIORITY.stream()
+                .filter(authorities::contains)
+                .findFirst()
+                .orElse("");
     }
 }
