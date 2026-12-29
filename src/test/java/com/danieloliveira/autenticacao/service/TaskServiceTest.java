@@ -110,25 +110,30 @@ class TaskServiceTest {
     @Test
     void userFindsTheirOwnTask() {
         Task ownTask = task(1L, USER_ID, "Minha tarefa");
-        when(taskRepository.findById(1L)).thenReturn(Optional.of(ownTask));
+        when(taskRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(ownTask));
 
         TaskDto result = taskService.getTaskById(USER_ID, "ROLE_USER", 1L);
 
         assertEquals("Minha tarefa", result.getTitle());
+        verify(taskRepository).findByIdAndUserId(1L, USER_ID);
+        verify(taskRepository, never()).findById(1L);
     }
 
     @Test
     void userCannotFindAnotherUsersTask() {
-        when(taskRepository.findById(1L)).thenReturn(Optional.of(task(1L, OTHER_USER_ID, "Privada")));
+        when(taskRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.empty());
 
         assertThrows(TaskNotFoundException.class,
                 () -> taskService.getTaskById(USER_ID, "ROLE_USER", 1L));
+
+        verify(taskRepository).findByIdAndUserId(1L, USER_ID);
+        verify(taskRepository, never()).findById(1L);
     }
 
     @Test
     void userUpdatesTheirOwnTask() {
         Task ownTask = task(1L, USER_ID, "Título antigo");
-        when(taskRepository.findById(1L)).thenReturn(Optional.of(ownTask));
+        when(taskRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(ownTask));
         doAnswer(invocation -> invocation.getArgument(0))
                 .when(taskRepository).save(any(Task.class));
 
@@ -144,7 +149,7 @@ class TaskServiceTest {
 
     @Test
     void userCannotUpdateAnotherUsersTask() {
-        when(taskRepository.findById(1L)).thenReturn(Optional.of(task(1L, OTHER_USER_ID, "Privada")));
+        when(taskRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.empty());
 
         assertThrows(TaskNotFoundException.class,
                 () -> taskService.updateTask(
@@ -155,12 +160,23 @@ class TaskServiceTest {
 
     @Test
     void userDeletesTheirOwnTask() {
-        Task ownTask = task(1L, USER_ID, "Minha tarefa");
-        when(taskRepository.findById(1L)).thenReturn(Optional.of(ownTask));
+        when(taskRepository.deleteByIdAndUserId(1L, USER_ID)).thenReturn(1);
 
         taskService.deleteTask(USER_ID, "ROLE_USER", 1L);
 
-        verify(taskRepository).delete(ownTask);
+        verify(taskRepository).deleteByIdAndUserId(1L, USER_ID);
+        verify(taskRepository, never()).deleteById(1L);
+    }
+
+    @Test
+    void userCannotDeleteAnotherUsersTask() {
+        when(taskRepository.deleteByIdAndUserId(1L, USER_ID)).thenReturn(0);
+
+        assertThrows(TaskNotFoundException.class,
+                () -> taskService.deleteTask(USER_ID, "ROLE_USER", 1L));
+
+        verify(taskRepository).deleteByIdAndUserId(1L, USER_ID);
+        verify(taskRepository, never()).deleteById(1L);
     }
 
     @Test
@@ -170,6 +186,7 @@ class TaskServiceTest {
 
         taskService.deleteTask("manager-1", "ROLE_MANAGER", 1L);
 
-        verify(taskRepository).delete(task);
+        verify(taskRepository).deleteById(1L);
+        verify(taskRepository, never()).deleteByIdAndUserId(anyLong(), anyString());
     }
 }

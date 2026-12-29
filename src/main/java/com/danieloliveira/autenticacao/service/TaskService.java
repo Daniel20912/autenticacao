@@ -12,8 +12,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.util.Objects;
-
 @Service
 @RequiredArgsConstructor
 public class TaskService {
@@ -57,22 +55,28 @@ public class TaskService {
         return updateEntity(task, taskRequestDto);
     }
 
+    @Transactional
     public void deleteTask(String tokenSubject, String role, Long id) {
-        Task task = findAccessibleTask(tokenSubject, role, id);
-        taskRepository.delete(task);
+        requireAllowedRole(role);
+
+        if ("ROLE_USER".equals(role)) {
+            if (taskRepository.deleteByIdAndUserId(id, tokenSubject) == 0) {
+                throw new TaskNotFoundException("Tarefa não encontrada");
+            }
+            return;
+        }
+
+        findAccessibleTask(tokenSubject, role, id);
+        taskRepository.deleteById(id);
     }
 
     private Task findAccessibleTask(String tokenSubject, String role, Long id) {
         requireAllowedRole(role);
 
-        Task task = taskRepository.findById(id)
+        return ("ROLE_USER".equals(role)
+                ? taskRepository.findByIdAndUserId(id, tokenSubject)
+                : taskRepository.findById(id))
                 .orElseThrow(() -> new TaskNotFoundException("Tarefa não encontrada"));
-
-        if ("ROLE_USER".equals(role) && !Objects.equals(task.getUserId(), tokenSubject)) {
-            throw new TaskNotFoundException("Tarefa não encontrada");
-        }
-
-        return task;
     }
 
     private void requireAllowedRole(String role) {

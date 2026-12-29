@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -39,7 +40,8 @@ public class TaskController {
     }
 
     @GetMapping("/tasks")
-    public ResponseEntity<Page<TaskDto>> manager(@AuthenticationPrincipal Jwt jwt, Authentication authentication, Pageable pageable) {
+    public ResponseEntity<Page<TaskDto>> getAllTasks(@AuthenticationPrincipal Jwt jwt, Authentication authentication,
+                                                     @PageableDefault(sort = "id") Pageable pageable) {
         String tokenSubject = jwt.getSubject();
         String role = getRole(authentication);
         Page<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role, pageable);
@@ -47,7 +49,7 @@ public class TaskController {
     }
 
     @GetMapping("/tasks/{id}")
-    public ResponseEntity<TaskDto> user(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id) {
+    public ResponseEntity<TaskDto> getTaskById(@AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable Long id) {
         String tokenSubject = jwt.getSubject();
         String role = getRole(authentication);
         TaskDto taskDto = taskService.getTaskById(tokenSubject, role, id);
