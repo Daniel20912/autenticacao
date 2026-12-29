@@ -70,7 +70,7 @@ public class TaskService {
                 .orElseThrow(() -> new TaskNotFoundException("Tarefa não encontrada"));
 
         if ("ROLE_USER".equals(role) && !Objects.equals(task.getUserId(), tokenSubject)) {
-            throw new AccessDeniedException("Você não tem permissão para acessar esta tarefa");
+            throw new TaskNotFoundException("Tarefa não encontrada");
         }
 
         return task;
