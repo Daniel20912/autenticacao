@@ -43,10 +43,12 @@ public class TaskController {
     @GetMapping("/tasks")
     public ResponseEntity<Page<TaskDto>> getAllTasks(
             @AuthenticationPrincipal Jwt jwt, Authentication authentication,
-            @PageableDefault(sort = "id") Pageable pageable, @RequestParam(required = false) TaskStatus taskStatus) {
+            @PageableDefault(sort = "id") Pageable pageable,
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) String title) {
         String tokenSubject = jwt.getSubject();
         String role = getRole(authentication);
-        Page<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role, pageable, taskStatus);
+        Page<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role, pageable, status, title);
         return ResponseEntity.ok(tasks);
     }
 

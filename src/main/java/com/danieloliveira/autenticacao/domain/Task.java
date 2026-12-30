@@ -16,7 +16,9 @@ public class Task {
     private Long id;
     private String title;
     private String description;
-    private String status;
+
+    @Enumerated(EnumType.STRING)
+    private TaskStatus status;
     private String userId;
 
     @PrePersist

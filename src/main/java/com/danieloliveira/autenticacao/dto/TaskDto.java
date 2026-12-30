@@ -1,5 +1,6 @@
 package com.danieloliveira.autenticacao.dto;
 
+import com.danieloliveira.autenticacao.domain.TaskStatus;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -15,5 +16,5 @@ public class TaskDto {
     private String description;
 
     @NotBlank(message = "O status da tarefa é obrigatório")
-    private String status;
+    private TaskStatus status;
 }

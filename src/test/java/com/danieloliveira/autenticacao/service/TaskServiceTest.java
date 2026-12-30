@@ -1,6 +1,7 @@
 package com.danieloliveira.autenticacao.service;
 
 import com.danieloliveira.autenticacao.domain.Task;
+import com.danieloliveira.autenticacao.domain.TaskStatus;
 import com.danieloliveira.autenticacao.dto.TaskDto;
 import com.danieloliveira.autenticacao.exception.TaskNotFoundException;
 import com.danieloliveira.autenticacao.mapper.TaskMapper;
@@ -42,7 +43,7 @@ class TaskServiceTest {
         task.setUserId(userId);
         task.setTitle(title);
         task.setDescription("Descrição");
-        task.setStatus("PENDING");
+        task.setStatus(TaskStatus.PENDING);
         return task;
     }
 
@@ -50,7 +51,7 @@ class TaskServiceTest {
         TaskDto taskDto = new TaskDto();
         taskDto.setTitle(title);
         taskDto.setDescription(description);
-        taskDto.setStatus(status);
+        taskDto.setStatus(TaskStatus.valueOf(status));
         return taskDto;
     }
 
@@ -108,6 +109,38 @@ class TaskServiceTest {
     }
 
     @Test
+    void managerFiltersTasksByTitle() {
+        Pageable pageable = PageRequest.of(0, 10);
+        when(taskRepository.findByTitleContainingIgnoreCase("tarefa", pageable))
+                .thenReturn(new PageImpl<>(List.of(
+                        task(1L, USER_ID, "Minha tarefa")), pageable, 1));
+
+        Page<TaskDto> result = taskService.getAllTasks(
+                "manager-1", "ROLE_MANAGER", pageable, null, "  tarefa  ");
+
+        assertEquals(List.of("Minha tarefa"),
+                result.getContent().stream().map(TaskDto::getTitle).toList());
+        verify(taskRepository).findByTitleContainingIgnoreCase("tarefa", pageable);
+        verify(taskRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void userFiltersOnlyTheirTasksByTitle() {
+        Pageable pageable = PageRequest.of(0, 10);
+        when(taskRepository.findByUserIdAndTitleContainingIgnoreCase(USER_ID, "minha", pageable))
+                .thenReturn(new PageImpl<>(List.of(
+                        task(1L, USER_ID, "Minha tarefa")), pageable, 1));
+
+        Page<TaskDto> result = taskService.getAllTasks(
+                USER_ID, "ROLE_USER", pageable, null, "minha");
+
+        assertEquals(List.of("Minha tarefa"),
+                result.getContent().stream().map(TaskDto::getTitle).toList());
+        verify(taskRepository).findByUserIdAndTitleContainingIgnoreCase(USER_ID, "minha", pageable);
+        verify(taskRepository, never()).findByUserId(anyString(), any(Pageable.class));
+    }
+
+    @Test
     void userFindsTheirOwnTask() {
         Task ownTask = task(1L, USER_ID, "Minha tarefa");
         when(taskRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(ownTask));
@@ -138,11 +171,11 @@ class TaskServiceTest {
                 .when(taskRepository).save(any(Task.class));
 
         TaskDto result = taskService.updateTask(
-                USER_ID, "ROLE_USER", 1L, taskDto("Título novo", "Atualizada", "DONE"));
+                USER_ID, "ROLE_USER", 1L, taskDto("Título novo", "Atualizada", "COMPLETED"));
 
         assertEquals("Título novo", result.getTitle());
         assertEquals("Atualizada", result.getDescription());
-        assertEquals("DONE", result.getStatus());
+        assertEquals(TaskStatus.COMPLETED, result.getStatus());
         assertEquals(USER_ID, ownTask.getUserId());
         verify(taskRepository).save(ownTask);
     }
@@ -153,7 +186,7 @@ class TaskServiceTest {
 
         assertThrows(TaskNotFoundException.class,
                 () -> taskService.updateTask(
-                        USER_ID, "ROLE_USER", 1L, taskDto("Alterada", "Descrição", "DONE")));
+                        USER_ID, "ROLE_USER", 1L, taskDto("Alterada", "Descrição", "COMPLETED")));
 
         verify(taskRepository, never()).save(any(Task.class));
     }

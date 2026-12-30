@@ -35,17 +35,44 @@ public class TaskService {
     public Page<TaskDto> getAllTasks(String tokenSubject, String role, Pageable pageable, TaskStatus taskStatus) {
         requireAllowedRole(role);
 
-        if (taskStatus == null) {
-            return (isPrivilegedRole(role)
+        return getAllTasks(tokenSubject, role, pageable, taskStatus, null);
+    }
+
+    public Page<TaskDto> getAllTasks(
+            String tokenSubject, String role, Pageable pageable, TaskStatus taskStatus, String title) {
+        requireAllowedRole(role);
+
+        String normalizedTitle = title == null ? null : title.trim();
+        boolean hasStatus = taskStatus != null;
+        boolean hasTitle = normalizedTitle != null && !normalizedTitle.isEmpty();
+        boolean privileged = isPrivilegedRole(role);
+
+        Page<Task> tasks;
+        if (hasStatus && hasTitle) {
+            tasks = privileged
+                    ? taskRepository.findByStatusAndTitleContainingIgnoreCase(taskStatus, normalizedTitle, pageable)
+                    : taskRepository.findByUserIdAndStatusAndTitleContainingIgnoreCase(
+                            tokenSubject, taskStatus, normalizedTitle, pageable);
+        } else if (hasTitle) {
+            tasks = privileged
+                    ? taskRepository.findByTitleContainingIgnoreCase(normalizedTitle, pageable)
+                    : taskRepository.findByUserIdAndTitleContainingIgnoreCase(tokenSubject, normalizedTitle, pageable);
+        } else if (hasStatus) {
+            tasks = privileged
+                    ? taskRepository.findByStatus(taskStatus, pageable)
+                    : taskRepository.findByUserIdAndStatus(tokenSubject, taskStatus, pageable);
+        } else {
+            tasks = privileged
                     ? taskRepository.findAll(pageable)
-                    : taskRepository.findByUserId(tokenSubject, pageable))
-                    .map(taskMapper::toDto);
+                    : taskRepository.findByUserId(tokenSubject, pageable);
         }
 
-        return (isPrivilegedRole(role)
-                ? taskRepository.findByStatus(taskStatus, pageable)
-                : taskRepository.findByUserIdAndStatus(tokenSubject, taskStatus, pageable))
-                .map(taskMapper::toDto);
+        return tasks.map(taskMapper::toDto);
+    }
+
+    public Page<TaskDto> getAllTasks(
+            String tokenSubject, String role, Pageable pageable, String title, TaskStatus taskStatus) {
+        return getAllTasks(tokenSubject, role, pageable, taskStatus, title);
     }
 
     // versão sobrecarregada do getAllTasks para quando não há filtro de status para os testes

@@ -19,4 +19,13 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     Page<Task> findByStatus(TaskStatus taskStatus, Pageable pageable);
 
     Page<Task> findByUserIdAndStatus(String userId, TaskStatus taskStatus, Pageable pageable);
+
+    Page<Task> findByTitleContainingIgnoreCase(String title, Pageable pageable);
+
+    Page<Task> findByUserIdAndTitleContainingIgnoreCase(String userId, String title, Pageable pageable);
+
+    Page<Task> findByStatusAndTitleContainingIgnoreCase(TaskStatus taskStatus, String title, Pageable pageable);
+
+    Page<Task> findByUserIdAndStatusAndTitleContainingIgnoreCase(
+            String userId, TaskStatus taskStatus, String title, Pageable pageable);
 }
