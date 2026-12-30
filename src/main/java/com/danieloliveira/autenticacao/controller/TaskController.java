@@ -1,5 +1,6 @@
 package com.danieloliveira.autenticacao.controller;
 
+import com.danieloliveira.autenticacao.domain.TaskStatus;
 import com.danieloliveira.autenticacao.dto.TaskDto;
 import com.danieloliveira.autenticacao.service.TaskService;
 import jakarta.validation.Valid;
@@ -40,11 +41,12 @@ public class TaskController {
     }
 
     @GetMapping("/tasks")
-    public ResponseEntity<Page<TaskDto>> getAllTasks(@AuthenticationPrincipal Jwt jwt, Authentication authentication,
-                                                     @PageableDefault(sort = "id") Pageable pageable) {
+    public ResponseEntity<Page<TaskDto>> getAllTasks(
+            @AuthenticationPrincipal Jwt jwt, Authentication authentication,
+            @PageableDefault(sort = "id") Pageable pageable, @RequestParam(required = false) TaskStatus taskStatus) {
         String tokenSubject = jwt.getSubject();
         String role = getRole(authentication);
-        Page<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role, pageable);
+        Page<TaskDto> tasks = taskService.getAllTasks(tokenSubject, role, pageable, taskStatus);
         return ResponseEntity.ok(tasks);
     }
 

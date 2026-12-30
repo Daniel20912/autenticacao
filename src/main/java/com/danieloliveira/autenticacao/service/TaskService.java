@@ -1,6 +1,7 @@
 package com.danieloliveira.autenticacao.service;
 
 import com.danieloliveira.autenticacao.domain.Task;
+import com.danieloliveira.autenticacao.domain.TaskStatus;
 import com.danieloliveira.autenticacao.dto.TaskDto;
 import com.danieloliveira.autenticacao.exception.AccessDeniedException;
 import com.danieloliveira.autenticacao.exception.TaskNotFoundException;
@@ -31,18 +32,25 @@ public class TaskService {
         return taskMapper.toDto(taskRepository.save(task));
     }
 
+    public Page<TaskDto> getAllTasks(String tokenSubject, String role, Pageable pageable, TaskStatus taskStatus) {
+        requireAllowedRole(role);
+
+        if (taskStatus == null) {
+            return (isPrivilegedRole(role)
+                    ? taskRepository.findAll(pageable)
+                    : taskRepository.findByUserId(tokenSubject, pageable))
+                    .map(taskMapper::toDto);
+        }
+
+        return (isPrivilegedRole(role)
+                ? taskRepository.findByStatus(taskStatus, pageable)
+                : taskRepository.findByUserIdAndStatus(tokenSubject, taskStatus, pageable))
+                .map(taskMapper::toDto);
+    }
+
+    // versão sobrecarregada do getAllTasks para quando não há filtro de status para os testes
     public Page<TaskDto> getAllTasks(String tokenSubject, String role, Pageable pageable) {
-        if ("ROLE_ADMIN".equals(role) || "ROLE_MANAGER".equals(role)) {
-            return taskRepository.findAll(pageable)
-                    .map(taskMapper::toDto);
-        }
-
-        if ("ROLE_USER".equals(role)) {
-            return taskRepository.findByUserId(tokenSubject, pageable)
-                    .map(taskMapper::toDto);
-        }
-
-        throw new AccessDeniedException("Você não tem permissão para listar tarefas");
+        return getAllTasks(tokenSubject, role, pageable, null);
     }
 
     public TaskDto getTaskById(String tokenSubject, String role, Long id) {
@@ -79,17 +87,22 @@ public class TaskService {
                 .orElseThrow(() -> new TaskNotFoundException("Tarefa não encontrada"));
     }
 
+
+    /// //////////////// METODOS AUXILIARES ///////////////////
+    private TaskDto updateEntity(Task task, TaskDto taskRequestDto) {
+        task.setTitle(taskRequestDto.getTitle());
+        task.setDescription(taskRequestDto.getDescription());
+        task.setStatus(taskRequestDto.getStatus());
+        return taskMapper.toDto(taskRepository.save(task));
+    }
+
     private void requireAllowedRole(String role) {
         if (!"ROLE_ADMIN".equals(role) && !"ROLE_MANAGER".equals(role) && !"ROLE_USER".equals(role)) {
             throw new AccessDeniedException("Você não tem permissão para realizar esta operação");
         }
     }
 
-    /// //////////////// METODO AUXILIAR PARA ATUALIZAR A ENTIDADE TASK ///////////////////
-    private TaskDto updateEntity(Task task, TaskDto taskRequestDto) {
-        task.setTitle(taskRequestDto.getTitle());
-        task.setDescription(taskRequestDto.getDescription());
-        task.setStatus(taskRequestDto.getStatus());
-        return taskMapper.toDto(taskRepository.save(task));
+    private boolean isPrivilegedRole(String role) {
+        return "ROLE_ADMIN".equals(role) || "ROLE_MANAGER".equals(role);
     }
 }
